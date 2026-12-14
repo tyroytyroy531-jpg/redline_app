@@ -76,7 +76,7 @@ button { background: none; border: 0; cursor: pointer; }
   padding: 0 max(12px, var(--safe-left)) 0 max(12px, var(--safe-right));
 }
 .top-left { display: flex; align-items: center; gap: 2px; min-height: 44px; min-width: 44px; color: var(--orange); font-family: var(--font-ui); font-size: 16px; }
-.top-left img { width: 34px; height: auto; filter: drop-shadow(0 0 8px rgba(255, 138, 31, 0.5)); }
+.top-left img { width: 46px; height: auto; filter: drop-shadow(0 0 8px rgba(255, 138, 31, 0.5)); }
 .top-left svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .top-title {
   text-align: center;
@@ -471,3 +471,17 @@ blockquote { margin: 14px 0 0; padding: 12px 14px; border-left: 3px solid var(--
   :root { --topbar-h: 44px; --tabbar-h: 48px; }
   .tabbar a { flex-direction: row; gap: 6px; }
 }
+
+/* ---------- Liaison bot Discord ---------- */
+.btn-badge { margin-left: 4px; padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.2); font-size: 12px; letter-spacing: 0; text-transform: none; }
+button.cell { width: 100%; text-align: left; font: inherit; }
+.bot-head { display: grid; grid-template-columns: 52px 1fr; gap: 12px; align-items: center; margin-bottom: 12px; }
+.bot-head img { width: 52px; height: 52px; border-radius: 12px; border: 1px solid var(--line); }
+.bot-head h3 { margin: 0 0 2px; }
+.bot-status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
+.bot-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.bot-stats div { padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); min-width: 0; }
+.bot-stats b { display: block; font-family: var(--font-title); font-size: 24px; font-weight: 400; letter-spacing: 0.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bot-stats small { color: var(--muted); font-size: 12px; }
+.bot-card .btn { margin-top: 4px; }
+[hidden] { display: none !important; }

@@ -1,7 +1,7 @@
 /* Service worker Redline FA : l'app s'ouvre même sans réseau.
    ⚠️ À CHAQUE MODIFICATION de l'app, augmente VERSION (ex. "1.0.1") :
    les iPhone verront alors « Nouvelle version disponible ». */
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const SHELL = "rl-shell-" + VERSION;
 const DATA = "rl-data";
 const FILES = [
@@ -74,4 +74,30 @@ self.addEventListener("fetch", (e) => {
       })
     );
   }
+});
+
+/* Notifications envoyées par le bot Discord Redline (nouvelle actualité sur le site) */
+self.addEventListener("push", (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data && e.data.text() }; }
+  e.waitUntil(
+    self.registration.showNotification(d.title || "Redline FA", {
+      body: d.body || "Nouvelle annonce",
+      icon: "icons/icon-192.png",
+      badge: "icons/icon-192.png",
+      tag: "redline-annonce",
+      renotify: true,
+      data: { url: "./#/accueil" },
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      for (const c of list) if ("focus" in c) { c.navigate(e.notification.data.url).catch(() => {}); return c.focus(); }
+      return self.clients.openWindow(e.notification.data.url);
+    })
+  );
 });

@@ -38,16 +38,106 @@
     if (ms) toastTimer = setTimeout(() => (toastEl.hidden = true), ms);
   }
 
-  /* ---------- API du site (lecture seule) ---------- */
+  /* ---------- Où tourne l'app ? ---------- */
+  const isNative = !!window.Capacitor?.isNativePlatform?.(); // app iPhone installée avec Xcode
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isStandalone = isNative || window.navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+
+  /* ---------- API du site ----------
+     Chaque réponse est gardée sur le téléphone : si le site ou le réseau tombe,
+     l'app affiche les dernières données connues (elle reste utilisable seule). */
   const memo = {};
+  const store = {
+    get: (k) => { try { return JSON.parse(localStorage.getItem("rl-cache:" + k)); } catch { return null; } },
+    set: (k, v) => { try { localStorage.setItem("rl-cache:" + k, JSON.stringify(v)); } catch {} },
+  };
   async function api(file, maxAgeMs = 60000) {
     const hit = memo[file];
     if (hit && Date.now() - hit.t < maxAgeMs) return hit.d;
-    const r = await fetch(CFG.API_URL + file, { credentials: "omit", cache: "no-cache" });
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    const d = await r.json();
-    memo[file] = { t: Date.now(), d };
-    return d;
+    try {
+      const r = await fetch(CFG.API_URL + file, { credentials: "omit", cache: "no-cache" });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const d = await r.json();
+      memo[file] = { t: Date.now(), d };
+      store.set(file, { t: Date.now(), d });
+      return d;
+    } catch (e) {
+      const saved = store.get(file);
+      if (saved?.d && file !== "players.php") return saved.d;
+      throw e;
+    }
+  }
+
+  /* ---------- Liaison avec le bot Discord (via le site) ---------- */
+  async function botInfo(force) {
+    try {
+      return await api("push.php?a=info", force ? 0 : 300000);
+    } catch {
+      return null;
+    }
+  }
+  const panelUrl = (info) => (info?.panelUrl || CFG.BOT_PANEL_URL || "").trim();
+
+  /* ---------- Notifications push ----------
+     Fonctionnent sur iPhone (iOS 16.4+) quand l'app est installée depuis Safari (écran d'accueil).
+     Le bot Discord les envoie à chaque nouvelle actualité publiée sur le site. */
+  const pushSupported = () => !isNative && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  const b64ToBytes = (b64) => {
+    const s = atob((b64 + "=".repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/"));
+    return Uint8Array.from(s, (c) => c.charCodeAt(0));
+  };
+  async function pushState() {
+    if (isNative) return "native";
+    if (isIOS && !isStandalone) return "install";
+    if (!pushSupported()) return "unsupported";
+    if (Notification.permission === "denied") return "denied";
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = reg && (await reg.pushManager.getSubscription());
+    return sub ? "on" : "off";
+  }
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("[data-push-toggle]")) return;
+    // iOS exige que l'autorisation soit demandée directement dans le geste : on la lance tout de suite
+    const early = pushSupported() && isStandalone && Notification.permission === "default" ? Notification.requestPermission() : null;
+    togglePush(early);
+  });
+  async function togglePush(early) {
+    const state = early ? "off" : await pushState();
+    const msg = {
+      native: "Dans cette version, les annonces arrivent par Discord (mentions du bot). Les notifications push passent par l'app installée depuis Safari.",
+      install: "Installe d'abord l'app : Partager → « Sur l'écran d'accueil », puis ouvre-la depuis son icône.",
+      unsupported: "Notifications indisponibles sur cet appareil (iOS 16.4 minimum).",
+      denied: "Notifications bloquées : Réglages → Notifications → Redline FA.",
+    };
+    if (msg[state]) return toast(msg[state], 5000);
+    const reg = await navigator.serviceWorker.ready;
+    if (state === "on") {
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) {
+        fetch(CFG.API_URL + "push.php?a=unsubscribe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => {});
+        await sub.unsubscribe();
+      }
+      toast("🔕 Notifications désactivées");
+      return paintPush();
+    }
+    if ((await (early || Notification.requestPermission())) !== "granted") return toast(msg.denied, 5000);
+    const info = await botInfo(true);
+    if (!info?.publicKey) return toast("Le bot Discord ne répond pas pour le moment, réessaie plus tard.", 4000);
+    try {
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(info.publicKey) });
+      const r = await fetch(CFG.API_URL + "push.php?a=subscribe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ subscription: sub.toJSON() }) });
+      if (!r.ok) { await sub.unsubscribe(); throw new Error("HTTP " + r.status); }
+      toast("🔔 Notifications activées : tu seras prévenu de chaque annonce !", 3500);
+    } catch {
+      toast("Activation impossible pour le moment, réessaie plus tard.", 4000);
+    }
+    paintPush();
+  }
+  async function paintPush() {
+    const el = view.querySelector("[data-push-state]");
+    if (!el) return;
+    const state = await pushState();
+    el.textContent = { on: "Activées ✅", off: "Touche pour activer", native: "Par Discord", install: "Installe l'app d'abord", unsupported: "Indisponibles", denied: "Bloquées dans Réglages" }[state];
   }
 
   /* ---------- Joueurs en ligne ---------- */
@@ -94,10 +184,11 @@
     "ville/entreprises": { tab: "ville", title: "La ville", render: () => viewCity("entreprises"), mount: () => mountCity("entreprises") },
     "ville/illegales": { tab: "ville", title: "La ville", render: () => viewCity("illegales"), mount: () => mountCity("illegales") },
     lore: { tab: "lore", title: "Lore RP", render: viewLore },
-    plus: { tab: "plus", title: "Plus", render: viewMore },
+    plus: { tab: "plus", title: "Plus", render: viewMore, mount: paintPush },
     candidature: { tab: "plus", title: "Candidature", back: "plus", render: viewCandidature },
     streamers: { tab: "plus", title: "Streamers", back: "plus", render: viewStreamers, mount: mountStreamers },
     boutique: { tab: "plus", title: "Boutique", back: "plus", render: viewShop },
+    staff: { tab: "plus", title: "Espace staff", back: "plus", render: viewStaff, mount: mountStaff },
   };
   const aliases = { "": "accueil", ville: "ville/entreprises", entreprises: "ville/entreprises", illegales: "ville/illegales", "lore-rp": "lore" };
 
@@ -116,7 +207,7 @@
         </div>
       </div>
       <a class="btn" href="${esc(CFG.FIVEM)}" ${extAttr}><img src="img/fivem.svg" alt="" />Rejoindre sur FiveM</a>
-      <a class="btn discord" href="${esc(CFG.DISCORD)}" ${extAttr}><img src="img/discord.svg" alt="" />Discord officiel</a>
+      <a class="btn discord" href="${esc(CFG.DISCORD)}" ${extAttr}><img src="img/discord.svg" alt="" />Discord officiel<span class="btn-badge" data-discord-count hidden></span></a>
 
       <h2 class="section-title">Accès rapide</h2>
       <div class="tiles">
@@ -136,11 +227,24 @@
       <h2 class="section-title">TikTok</h2>
       <div data-social="tiktok">${skeletons(1)}</div>
 
+      <h2 class="section-title">Espace staff</h2>
+      <div class="btn-row">
+        <a class="btn dark" href="#/staff">🤖 Panel du bot</a>
+        <a class="btn dark" href="${esc(CFG.SITE_URL)}login.html" ${extAttr}>🔐 Panel du site</a>
+      </div>
+
       <p class="footer-note">© Redline FA — Serveur de jeu de rôle.<br />Non affilié à Rockstar Games.</p>`;
   }
   function mountHome() {
     paintPlayers();
     bindInstallBanner();
+    botInfo().then((info) => {
+      const el = view.querySelector("[data-discord-count]");
+      if (el && info?.discord?.members) {
+        el.textContent = info.discord.members.toLocaleString("fr-FR") + " membres";
+        el.hidden = false;
+      }
+    });
     api("site.php")
       .then((site) => {
         const news = Array.isArray(site.news) ? site.news : [];
@@ -362,9 +466,13 @@
         ${cell(CFG.TIKTOK, '<img src="img/tiktok.svg" alt="" />', "TikTok", "@redline_roleplay_fc", true)}
         ${cell(CFG.SITE_URL, "🌐", "Site web", CFG.SITE_URL.replace(/^https:\/\//, "").replace(/\/$/, ""), true)}
       </div>
+      <p class="group-title">Notifications</p>
+      <div class="group">
+        <button class="cell" type="button" data-push-toggle><span class="ico">🔔</span><span><strong>Annonces sur l'iPhone</strong><small data-push-state>…</small></span>${ICON.chev}</button>
+      </div>
       <p class="group-title">Équipe</p>
       <div class="group">
-        ${cell(CFG.SITE_URL + "login.html", "🔐", "Espace staff", "S'ouvre dans Safari (connexion Discord)", true)}
+        ${cell("#/staff", "🤖", "Espace staff", "Panel du bot Discord et panel du site")}
       </div>
       <p class="footer-note">Redline FA — application v${esc(window.RL_APP_VERSION || "1")}<br />Serveur de jeu de rôle. Non affilié à Rockstar Games.</p>`;
   }
@@ -446,6 +554,52 @@
       <p class="footer-note">Tu seras redirigé vers le site officiel Tebex pour consulter les offres et effectuer ton achat.</p>`;
   }
 
+  /* Espace staff : panel du bot Discord + panel du site */
+  function viewStaff() {
+    return `
+      <h2 class="h-large">Espace staff</h2>
+      <p class="lead">Réservé à l'équipe Redline FA.</p>
+      <div class="card bot-card">
+        <div class="bot-head">
+          <img src="icons/icon-192.png" alt="" width="52" height="52" />
+          <div>
+            <h3>Bot Discord Redline</h3>
+            <div class="bot-status"><i class="dot" data-bot-dot></i><span data-bot-status>Vérification…</span></div>
+          </div>
+        </div>
+        <div class="bot-stats" data-bot-stats hidden></div>
+        <a class="btn" data-bot-panel href="#" ${extAttr} hidden>🤖 Se connecter au panel du bot</a>
+        <p class="muted small" data-bot-help hidden>L'adresse du panel n'est pas encore configurée. Sur Discord, un owner du bot tape&nbsp;: <b>+site panelurl http://IP:PORT/</b></p>
+      </div>
+      <div class="card">
+        <h3>🔐 Panel du site</h3>
+        <p class="muted small">Candidatures, membres, hiérarchie, actualités… Connexion avec ton compte Discord.</p>
+        <br />
+        <a class="btn discord" href="${esc(CFG.SITE_URL)}login.html" ${extAttr}><img src="img/discord.svg" alt="" />Se connecter avec Discord</a>
+      </div>
+      <p class="footer-note">Les panels s'ouvrent dans Safari. Ajoute-les à tes favoris pour y revenir plus vite.</p>`;
+  }
+  function mountStaff() {
+    botInfo(true).then((info) => {
+      const dot = view.querySelector("[data-bot-dot]");
+      const st = view.querySelector("[data-bot-status]");
+      if (!dot) return;
+      const online = !!info?.bot?.online;
+      dot.classList.toggle("on", online);
+      dot.classList.toggle("off", !online);
+      st.textContent = info?.bot ? `${info.bot.name} · ${online ? "en ligne" : "hors ligne"}` : "Bot injoignable pour le moment";
+      if (info?.discord) {
+        const stats = view.querySelector("[data-bot-stats]");
+        stats.innerHTML = `<div><b>${esc((info.discord.members || 0).toLocaleString("fr-FR"))}</b><small>membres</small></div><div><b>${esc(info.discord.name)}</b><small>serveur Discord</small></div>`;
+        stats.hidden = false;
+      }
+      const url = panelUrl(info);
+      const btn = view.querySelector("[data-bot-panel]");
+      if (/^https?:\/\//i.test(url)) { btn.href = url; btn.hidden = false; }
+      else view.querySelector("[data-bot-help]").hidden = false;
+    });
+  }
+
   const offlineCard = () => '<div class="card empty">📡 Impossible de charger les données.<br />Vérifie ta connexion puis réessaie.</div>';
   function setHtml(sel, html) {
     const el = view.querySelector(sel);
@@ -453,8 +607,6 @@
   }
 
   /* ---------- Bandeau « Ajouter à l'écran d'accueil » (Safari iPhone) ---------- */
-  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  const isStandalone = window.navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
   function installBanner() {
     if (!isIOS || isStandalone || localStorage.getItem("rl-install-hide")) return "";
     return `<div class="card install" id="install">
@@ -499,7 +651,7 @@
       topLeft.setAttribute("aria-label", "Retour");
     } else {
       topLeft.href = "#/accueil";
-      topLeft.innerHTML = '<img src="img/favicon.png" alt="" width="34" height="31" />';
+      topLeft.innerHTML = '<img src="img/logo.png" alt="" width="46" height="27" />';
       topLeft.setAttribute("aria-label", "Accueil");
     }
     document.querySelectorAll(".tabbar a").forEach((a) => {
@@ -543,7 +695,7 @@
   window.addEventListener("offline", () => toast("📡 Hors ligne : contenu enregistré affiché", 3500));
 
   /* ---------- Service worker : hors ligne + mises à jour ---------- */
-  if ("serviceWorker" in navigator && location.protocol !== "file:") {
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !isNative) {
     window.addEventListener("load", () => {
       navigator.serviceWorker.register("sw.js").then((reg) => {
         reg.addEventListener("updatefound", () => {
