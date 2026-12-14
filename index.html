@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Redline FA</title>
+    <meta name="description" content="L'application officielle du serveur FiveM Redline FA : joueurs en ligne, règlement, code pénal, entreprises, lore et actualités." />
+
+    <!-- Application iPhone (écran d'accueil, plein écran) -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Redline FA" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="theme-color" content="#120804" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <!-- Écran de lancement : iPhone 15 Pro / 15 / 14 Pro (393×852) et 15 Pro Max / 15 Plus (430×932) -->
+    <link rel="apple-touch-startup-image" href="icons/splash-1179x2556.png"
+      media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="icons/splash-1290x2796.png"
+      media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+
+    <link rel="preload" href="fonts/bebas-neue-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="fonts/oswald-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="css/app.css" />
+  </head>
+  <body>
+    <header class="topbar" id="topbar">
+      <div class="topbar-inner">
+        <a class="top-left" id="top-left" href="#/accueil" aria-label="Accueil">
+          <img src="img/favicon.png" alt="" width="34" height="31" />
+        </a>
+        <h1 class="top-title" id="top-title">Redline FA</h1>
+        <div class="players-pill" id="players-pill" aria-live="polite">
+          <i class="dot"></i><span data-count>–</span>
+        </div>
+      </div>
+    </header>
+
+    <main id="view" tabindex="-1"></main>
+
+    <nav class="tabbar" id="tabbar" aria-label="Navigation principale">
+      <a href="#/accueil" data-tab="accueil">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+        <span>Accueil</span>
+      </a>
+      <a href="#/reglement" data-tab="reglement">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zm0 15A1.5 1.5 0 0 0 6.5 21H19v-3M9 7h6M9 10.5h6"/></svg>
+        <span>Règlement</span>
+      </a>
+      <a href="#/ville/entreprises" data-tab="ville">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V8l6-4v17M11 21V10h8v11M8 10v.01M8 13v.01M8 16v.01M14.5 13.5h1M14.5 16.5h1"/></svg>
+        <span>La ville</span>
+      </a>
+      <a href="#/lore" data-tab="lore">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10.5 5 8 4.5 4 4.5v14c4 0 6.5.5 8 2 1.5-1.5 4-2 8-2v-14c-4 0-6.5.5-8 2zm0 0v14"/></svg>
+        <span>Lore</span>
+      </a>
+      <a href="#/plus" data-tab="plus">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>
+        <span>Plus</span>
+      </a>
+    </nav>
+
+    <div class="toast" id="toast" role="status" hidden></div>
+
+    <noscript><p style="padding:120px 20px;text-align:center">Active JavaScript pour utiliser l'application Redline FA.</p></noscript>
+
+    <script src="js/config.js"></script>
+    <script src="js/content.js"></script>
+    <script src="js/app.js"></script>
+  </body>
+</html>
